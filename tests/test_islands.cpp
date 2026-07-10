@@ -136,6 +136,58 @@ int main() {
         }
     }
 
+    {   // workspace overload: identical results, and safe reuse of the
+        // same Workspace + Islands across different inputs
+        particle_islands::Workspace ws;
+        Islands isl;
+        std::vector<float> a;
+        addBlob(a, 0, 0, 0, 3, 0.5f * r);
+        const float strays[6] = { 10,0,0,  -4,2,-7 };
+        a.insert(a.end(), strays, strays + 6);
+        decompose(a.data(), a.size() / 3, r, isl, ws);
+        Islands ref = decompose(a.data(), a.size() / 3, r);
+        CHECK(isl.label == ref.label && isl.count == ref.count);
+        CHECK(isl.size == ref.size);
+        CHECK(isl.aabbMin == ref.aabbMin && isl.aabbMax == ref.aabbMax);
+        std::vector<float> b;
+        addBlob(b, 1, 2, 3, 4, 0.5f * r);
+        addBlob(b, -6, 0, 5, 2, 0.5f * r);
+        decompose(b.data(), b.size() / 3, r, isl, ws);
+        ref = decompose(b.data(), b.size() / 3, r);
+        CHECK(isl.label == ref.label && isl.count == ref.count);
+        CHECK(isl.size == ref.size);
+        CHECK(isl.aabbMin == ref.aabbMin && isl.aabbMax == ref.aabbMax);
+        decompose(static_cast<const float*>(nullptr), 0, r, isl, ws);
+        // ^ reuse on empty clears out
+        CHECK(isl.count == 0 && isl.label.empty() && isl.size.empty());
+    }
+
+    {   // span input == packed concatenation (incl. an empty span)
+        std::mt19937 rng(999);
+        std::uniform_real_distribution<float> U(-2, 2);
+        std::vector<float> s1(300), s2(150), s3(600);
+        for (auto& v : s1) v = U(rng);
+        for (auto& v : s2) v = U(rng);
+        for (auto& v : s3) v = U(rng);
+        std::vector<float> packed;
+        packed.insert(packed.end(), s1.begin(), s1.end());
+        packed.insert(packed.end(), s2.begin(), s2.end());
+        packed.insert(packed.end(), s3.begin(), s3.end());
+        const particle_islands::Span spans[4] = {
+            { s1.data(), s1.size() / 3 },
+            { s2.data(), s2.size() / 3 },
+            { nullptr, 0 },
+            { s3.data(), s3.size() / 3 },
+        };
+        particle_islands::Workspace ws;
+        Islands isl;
+        decompose(spans, 4, r, isl, ws);
+        const Islands ref = decompose(packed.data(), packed.size() / 3, r);
+        CHECK(isl.label == ref.label && isl.count == ref.count);
+        CHECK(isl.size == ref.size);
+        CHECK(isl.aabbMin == ref.aabbMin && isl.aabbMax == ref.aabbMax);
+    }
+
     {   // determinism: identical input -> identical labels
         std::mt19937 rng(777);
         std::uniform_real_distribution<float> U(-2, 2);
