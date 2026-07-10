@@ -5,6 +5,9 @@
 //   c++ -std=c++17 -O2 -DNDEBUG -o bench bench/bench_islands.cpp
 //   cl /std:c++17 /O2 /DNDEBUG /EHsc bench\bench_islands.cpp   (MSVC)
 //
+// Timing uses the reusable-Workspace overload (steady-state, zero
+// per-call allocations) — the calling pattern of a per-frame solver.
+//
 // Three distributions at each size, chosen to stress different paths:
 //   droplets — dense SPH-like blobs, ~8 points per grid cell
 //              (pair-test and merged-cell-shortcut heavy)
@@ -87,6 +90,8 @@ int main(int argc, char** argv) {
 
     std::printf("%-10s %9s %8s | %10s %8s\n",
                 "case", "n", "islands", "ms", "Mpts/s");
+    particle_islands::Islands   isl;
+    particle_islands::Workspace ws;
     for (const int n : sizes) {
         struct Case { const char* name; std::vector<float> pts; };
         std::mt19937 r1(42), r2(43), r3(44);
@@ -98,11 +103,10 @@ int main(int argc, char** argv) {
         for (const auto& c : cases) {
             const size_t np = c.pts.size() / 3;
             const int reps = n > 100000 ? 3 : 5;
-            particle_islands::Islands isl;
             double best = 1e30;
             for (int rep = 0; rep < reps; ++rep) {
                 const auto t0 = std::chrono::steady_clock::now();
-                isl = particle_islands::decompose(c.pts.data(), np, R);
+                particle_islands::decompose(c.pts.data(), np, R, isl, ws);
                 const auto t1 = std::chrono::steady_clock::now();
                 const double ms =
                     std::chrono::duration<double, std::milli>(t1 - t0)
